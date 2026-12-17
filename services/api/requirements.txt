@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+pydantic-settings
+httpx
+sentence-transformers
+chromadb
+mlflow-skinny

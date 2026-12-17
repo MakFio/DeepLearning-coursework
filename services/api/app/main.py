@@ -1,0 +1,58 @@
+import json
+import time
+
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+from .config import settings
+from .index import build_index
+from .llm import OllamaClient
+from .prompt import SYSTEM, build_user_message
+from .retrieval import search
+
+app = FastAPI(title="RAG inference service", version="0.1.0")
+llm = OllamaClient(settings.ollama_base_url, settings.llm_model)
+
+
+class AskRequest(BaseModel):
+    """Вопрос пользователя."""
+
+    question: str
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Проверка доступности сервиса."""
+    return {"status": "ok", "model": settings.llm_model}
+
+
+@app.post("/index")
+def index() -> dict[str, int]:
+    """Собирает индекс корпуса в ChromaDB."""
+    return {"chunks": build_index()}
+
+
+@app.post("/ask")
+def ask(request: AskRequest) -> dict:
+    """Отвечает на вопрос по корпусу и указывает использованный фрагмент."""
+    started = time.perf_counter()
+    fragments = search(request.question, settings.top_k)
+    reply = llm.chat(SYSTEM, build_user_message(request.question, fragments))
+    content = reply["message"]["content"]
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError:
+        parsed = {"answer": content, "source": None}
+    number = parsed.get("source")
+    cited = fragments[number - 1] if isinstance(number, int) and 1 <= number <= len(fragments) else None
+    return {
+        "answer": parsed.get("answer", ""),
+        "source": {"file": cited["file"], "heading": cited["heading"]} if cited else None,
+        "fragments": [
+            {"score": round(item["score"], 4), "file": item["file"], "heading": item["heading"]}
+            for item in fragments
+        ],
+        "prompt_tokens": reply.get("prompt_eval_count", 0),
+        "completion_tokens": reply.get("eval_count", 0),
+        "latency_ms": round((time.perf_counter() - started) * 1000),
+    }
