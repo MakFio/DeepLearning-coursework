@@ -4,19 +4,57 @@
     <meta charset="UTF-8">
     <title>Ассистент по документации DataSphere</title>
     <style>
-        body { font-family: system-ui, sans-serif; max-width: 720px; margin: 48px auto; padding: 0 16px; }
-        textarea { width: 100%; height: 96px; padding: 8px; box-sizing: border-box; }
-        button { margin-top: 12px; padding: 8px 20px; }
+        body { font-family: system-ui, sans-serif; max-width: 760px; margin: 48px auto; padding: 0 16px; color: #1a1a1a; line-height: 1.5; }
+        textarea { width: 100%; height: 96px; padding: 8px; box-sizing: border-box; font: inherit; }
+        button { margin-top: 12px; padding: 8px 20px; font: inherit; cursor: pointer; }
         .note { color: #666; font-size: 14px; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 24px; }
+        .answer { font-size: 18px; margin: 0 0 12px; }
+        .row { font-size: 14px; margin: 6px 0; }
+        .label { color: #666; }
+        .ok { color: #1a7f37; }
+        .bad { color: #b42318; }
+        .skip { color: #666; }
+        .error { color: #b42318; }
+        table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 12px; }
+        th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #eee; }
+        th { color: #666; font-weight: 500; }
     </style>
 </head>
 <body>
     <h1>Ассистент по документации DataSphere</h1>
-    <p class="note">Вопросы по разделу concepts документации Yandex DataSphere.</p>
+    <p class="note">Вопросы по разделу concepts документации Yandex DataSphere. Ответ строится только по найденным фрагментам.</p>
     <form method="post" action="/ask">
-        <textarea name="question" placeholder="Например: какая минимальная конфигурация вычислительных ресурсов доступна в DataSphere?"></textarea>
-        <button type="submit" disabled>Спросить</button>
+        <textarea name="question" placeholder="Например: какая минимальная конфигурация вычислительных ресурсов доступна в DataSphere?">{{ question }}</textarea>
+        <button type="submit">Спросить</button>
     </form>
-    <p class="note">Каркас интерфейса. Обработка вопросов появится после реализации поиска и генерации.</p>
+
+    {% if error %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+
+    {% if result %}
+    <div class="card">
+        <p class="answer">{{ result.answer }}</p>
+        <p class="row"><span class="label">Источник:</span>
+            {% if result.source %}{{ result.source.file }} — {{ result.source.heading }}{% else %}не указан{% endif %}
+        </p>
+        <p class="row"><span class="label">Проверка:</span>
+            {% if result.verification.status == "confirmed" %}<span class="ok">ответ подтверждён фрагментом</span>
+            {% elif result.verification.status == "rejected" %}<span class="bad">ответ не подтверждён</span>
+            {% else %}<span class="skip">не проверялся</span>{% endif %}
+            {% if result.verification.reason %} — {{ result.verification.reason }}{% endif %}
+        </p>
+        <p class="row"><span class="label">Время ответа:</span> {{ result.latency_ms }} мс,
+            <span class="label">токены:</span> {{ result.prompt_tokens }} на входе, {{ result.completion_tokens }} на выходе{% if result.verify_prompt_tokens %}, проверка: {{ result.verify_prompt_tokens }} и {{ result.verify_completion_tokens }}{% endif %}
+        </p>
+        <table>
+            <tr><th>Оценка</th><th>Файл</th><th>Раздел</th></tr>
+            {% for fragment in result.fragments %}
+            <tr><td>{{ fragment.score }}</td><td>{{ fragment.file }}</td><td>{{ fragment.heading }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+    {% endif %}
 </body>
 </html>
