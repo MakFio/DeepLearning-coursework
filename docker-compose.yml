@@ -18,13 +18,19 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["/bin/sh", "-c", "ollama pull ${LLM_MODEL:-qwen3:1.7b}"]
+      LLM_MODELS: ${LLM_MODELS:-qwen3:1.7b}
+    entrypoint: ["/bin/sh", "-c", "IFS=,; for m in $${LLM_MODELS}; do ollama pull $${m} || exit 1; done"]
     restart: "on-failure"
 
   chroma:
     image: chromadb/chroma:latest
     volumes:
       - chroma_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/lib/apt/apt-helper download-file http://localhost:8000/api/v2/heartbeat /tmp/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   mlflow:
     image: ghcr.io/mlflow/mlflow:latest
@@ -43,9 +49,14 @@ services:
     build: ./services/api
     env_file: .env
     depends_on:
-      - ollama
-      - chroma
-      - mlflow
+      ollama:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+      chroma:
+        condition: service_healthy
+      mlflow:
+        condition: service_started
     volumes:
       - app_data:/data
       - hf_cache:/root/.cache/huggingface
