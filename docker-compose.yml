@@ -32,6 +32,8 @@ services:
       mlflow server --host 0.0.0.0 --port 5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
       --artifacts-destination /mlflow/artifacts
+    environment:
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:*,127.0.0.1:*"
     volumes:
       - mlflow_data:/mlflow
     ports:
@@ -58,6 +60,13 @@ services:
       - api
     ports:
       - "8080:8000"
+
+  report:
+    build: ./services/report
+    profiles: ["report"]
+    volumes:
+      - ./eval:/work/eval
+      - ./screenshots:/work/screenshots
 
 volumes:
   ollama_models:

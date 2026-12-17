@@ -1,0 +1,33 @@
+flowchart LR
+    browser["Браузер пользователя"]
+
+    subgraph layer_ui["Интерфейс"]
+        ui["Веб-интерфейс<br/>FastAPI, порт 8080"]
+    end
+
+    subgraph layer_api["Сервис инференса"]
+        api["API<br/>FastAPI, порт 8000"]
+        embedder["Модель эмбеддингов<br/>intfloat/multilingual-e5-small<br/>работает в процессе API"]
+    end
+
+    subgraph layer_data["Хранение"]
+        corpus["Корпус документации<br/>33 файла Markdown<br/>том только для чтения"]
+        chroma[("ChromaDB<br/>векторы фрагментов")]
+        journal[("SQLite<br/>журнал запросов")]
+    end
+
+    llm["Ollama<br/>qwen3:1.7b, порт 11434"]
+
+    subgraph layer_exp["Эксперименты"]
+        runner["Скрипт логирования<br/>eval/log_experiment.py<br/>запускается в образе api"]
+        mlflow["MLflow<br/>порт 5000"]
+    end
+
+    browser -->|"HTTP"| ui
+    ui -->|"HTTP, JSON<br/>POST /ask"| api
+    api --- embedder
+    api -->|"чтение при индексации<br/>POST /index"| corpus
+    api -->|"HTTP<br/>upsert и query"| chroma
+    api -->|"HTTP, JSON<br/>POST /api/chat"| llm
+    api -->|"SQL<br/>INSERT и SELECT"| journal
+    runner -->|"HTTP, REST<br/>параметры и метрики"| mlflow
