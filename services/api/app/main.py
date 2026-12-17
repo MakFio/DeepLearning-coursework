@@ -4,7 +4,7 @@ import time
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from . import verify
+from . import storage, verify
 from .config import settings
 from .index import build_index
 from .llm import OllamaClient
@@ -33,9 +33,15 @@ def index() -> dict[str, int]:
     return {"chunks": build_index()}
 
 
+@app.get("/stats")
+def stats() -> dict:
+    """Возвращает сводные метрики по журналу запросов."""
+    return storage.stats()
+
+
 @app.post("/ask")
 def ask(request: AskRequest) -> dict:
-    """Отвечает на вопрос по корпусу и проверяет ответ по процитированному фрагменту."""
+    """Отвечает на вопрос по корпусу, проверяет ответ и пишет запрос в журнал."""
     started = time.perf_counter()
     fragments = search(request.question, settings.top_k)
     reply = llm.chat(SYSTEM, build_user_message(request.question, fragments))
@@ -50,17 +56,23 @@ def ask(request: AskRequest) -> dict:
     check = {"status": "skipped", "reason": "нет источника", "prompt_tokens": 0, "completion_tokens": 0}
     if settings.verify_enabled and cited and answer:
         check = verify.check(llm, request.question, answer, cited)
-    return {
+    tokens = {
+        "prompt_tokens": reply.get("prompt_eval_count", 0),
+        "completion_tokens": reply.get("eval_count", 0),
+        "verify_prompt_tokens": check["prompt_tokens"],
+        "verify_completion_tokens": check["completion_tokens"],
+    }
+    source = {"file": cited["file"], "heading": cited["heading"]} if cited else None
+    result = {
         "answer": answer,
-        "source": {"file": cited["file"], "heading": cited["heading"]} if cited else None,
+        "source": source,
         "verification": {"status": check["status"], "reason": check["reason"]},
         "fragments": [
             {"score": round(item["score"], 4), "file": item["file"], "heading": item["heading"]}
             for item in fragments
         ],
-        "prompt_tokens": reply.get("prompt_eval_count", 0),
-        "completion_tokens": reply.get("eval_count", 0),
-        "verify_prompt_tokens": check["prompt_tokens"],
-        "verify_completion_tokens": check["completion_tokens"],
+        **tokens,
         "latency_ms": round((time.perf_counter() - started) * 1000),
     }
+    storage.log(request.question, answer, source, result["verification"], tokens, result["latency_ms"])
+    return result
