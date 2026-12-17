@@ -7,6 +7,7 @@
         body { font-family: system-ui, sans-serif; max-width: 760px; margin: 48px auto; padding: 0 16px; color: #1a1a1a; line-height: 1.5; }
         textarea { width: 100%; height: 96px; padding: 8px; box-sizing: border-box; font: inherit; }
         button { margin-top: 12px; padding: 8px 20px; font: inherit; cursor: pointer; }
+        select { padding: 6px 8px; font: inherit; }
         .note { color: #666; font-size: 14px; }
         .card { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 24px; }
         .answer { font-size: 18px; margin: 0 0 12px; }
@@ -26,6 +27,11 @@
     <p class="note">Вопросы по разделу concepts документации Yandex DataSphere. Ответ строится только по найденным фрагментам.</p>
     <form method="post" action="/ask">
         <textarea name="question" placeholder="Например: какая минимальная конфигурация вычислительных ресурсов доступна в DataSphere?">{{ question }}</textarea>
+        <p class="note">Модель, которая отвечает и проверяет ответ:
+            <select name="model">
+                {% for item in models %}<option value="{{ item }}"{% if item == model %} selected{% endif %}>{{ item }}</option>{% endfor %}
+            </select>
+        </p>
         <button type="submit">Спросить</button>
     </form>
 
@@ -36,6 +42,7 @@
     {% if result %}
     <div class="card">
         <p class="answer">{{ result.answer }}</p>
+        <p class="row"><span class="label">Модель:</span> {{ result.model }}</p>
         <p class="row"><span class="label">Источник:</span>
             {% if result.source %}{{ result.source.file }} — {{ result.source.heading }}{% else %}не указан{% endif %}
         </p>

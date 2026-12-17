@@ -8,6 +8,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT NOT NULL,
     question TEXT NOT NULL,
+    model TEXT,
     answer TEXT NOT NULL,
     source_file TEXT,
     source_heading TEXT,
@@ -24,6 +25,10 @@ def _connect() -> sqlite3.Connection:
     """Открывает журнал запросов и создаёт таблицу при первом обращении."""
     connection = sqlite3.connect(settings.sqlite_path)
     connection.execute(SCHEMA)
+    columns = [row[1] for row in connection.execute("PRAGMA table_info(requests)")]
+    if "model" not in columns:  # журнал создан до появления колонки модели
+        connection.execute("ALTER TABLE requests ADD COLUMN model TEXT")
+        connection.commit()
     return connection
 
 
@@ -34,17 +39,18 @@ def _percentile(values: list[int], share: float) -> int:
     return ordered[max(index, 0)]
 
 
-def log(question: str, answer: str, source: dict | None, verification: dict, tokens: dict, latency_ms: int) -> None:
+def log(question: str, answer: str, source: dict | None, verification: dict, tokens: dict, latency_ms: int, model: str) -> None:
     """Записывает вопрос, ответ, источник, вердикт верификации и метрики в журнал."""
     connection = _connect()
     with connection:
         connection.execute(
-            "INSERT INTO requests (created_at, question, answer, source_file, source_heading, verification,"
+            "INSERT INTO requests (created_at, question, model, answer, source_file, source_heading, verification,"
             " prompt_tokens, completion_tokens, verify_prompt_tokens, verify_completion_tokens, latency_ms)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 question,
+                model,
                 answer,
                 source["file"] if source else None,
                 source["heading"] if source else None,

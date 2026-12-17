@@ -1,24 +1,33 @@
 import json
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 from . import storage, verify
 from .config import settings
-from .index import build_index
+from .index import build_index, ensure_index
 from .llm import OllamaClient
 from .prompt import SYSTEM, build_user_message
 from .retrieval import search
 
-app = FastAPI(title="RAG inference service", version="0.1.0")
-llm = OllamaClient(settings.ollama_base_url, settings.llm_model)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Собирает индекс корпуса, если коллекция пуста, при первом запуске."""
+    ensure_index()
+    yield
+
+
+app = FastAPI(title="RAG inference service", version="0.1.0", lifespan=lifespan)
 
 
 class AskRequest(BaseModel):
-    """Вопрос пользователя."""
+    """Вопрос пользователя и выбранная модель."""
 
     question: str
+    model: str | None = None
 
 
 @app.get("/health")
@@ -43,6 +52,7 @@ def stats() -> dict:
 def ask(request: AskRequest) -> dict:
     """Отвечает на вопрос по корпусу, проверяет ответ и пишет запрос в журнал."""
     started = time.perf_counter()
+    llm = OllamaClient(settings.ollama_base_url, request.model or settings.llm_model)
     fragments = search(request.question, settings.top_k)
     reply = llm.chat(SYSTEM, build_user_message(request.question, fragments))
     content = reply["message"]["content"]
@@ -67,6 +77,7 @@ def ask(request: AskRequest) -> dict:
         "answer": answer,
         "source": source,
         "verification": {"status": check["status"], "reason": check["reason"]},
+        "model": llm.model,
         "fragments": [
             {"score": round(item["score"], 4), "file": item["file"], "heading": item["heading"]}
             for item in fragments
@@ -74,5 +85,5 @@ def ask(request: AskRequest) -> dict:
         **tokens,
         "latency_ms": round((time.perf_counter() - started) * 1000),
     }
-    storage.log(request.question, answer, source, result["verification"], tokens, result["latency_ms"])
+    storage.log(request.question, answer, source, result["verification"], tokens, result["latency_ms"], llm.model)
     return result

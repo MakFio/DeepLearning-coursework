@@ -26,7 +26,7 @@ flowchart LR
     browser -->|"HTTP"| ui
     ui -->|"HTTP, JSON<br/>POST /ask"| api
     api --- embedder
-    api -->|"чтение при индексации<br/>POST /index"| corpus
+    api -->|"чтение при индексации<br/>при старте и POST /index"| corpus
     api -->|"HTTP<br/>upsert и query"| chroma
     api -->|"HTTP, JSON<br/>POST /api/chat"| llm
     api -->|"SQL<br/>INSERT и SELECT"| journal

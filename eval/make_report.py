@@ -32,18 +32,21 @@ STATUS_LABELS = [
 ]
 
 
-def escape(value):
+def escape(value: str) -> str:
+    """Экранирует спецсимволы для вставки в SVG."""
     return str(value).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def text(x, y, value, size=12, anchor="start", color="#1f2328", weight="normal"):
+def text(x: float, y: float, value: str, size: int = 12, anchor: str = "start", color: str = "#1f2328", weight: str = "normal") -> str:
+    """Собирает элемент text для SVG-документа."""
     return (
         f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" text-anchor="{anchor}" '
         f'fill="{color}" font-weight="{weight}">{escape(value)}</text>'
     )
 
 
-def header(width, height, title):
+def header(width: int, height: int, title: str) -> list[str]:
+    """Начинает SVG-документ и добавляет заголовок графика."""
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}" font-family="Segoe UI, Arial, sans-serif">',
@@ -53,13 +56,15 @@ def header(width, height, title):
     return parts
 
 
-def save(path, parts):
+def save(path: Path, parts: list[str]) -> None:
+    """Закрывает SVG-документ и сохраняет его в файл."""
     parts.append("</svg>")
     path.write_text("\n".join(parts), encoding="utf-8")
     print(f"готово: {path}")
 
 
-def load(path):
+def load(path: Path) -> list[dict]:
+    """Читает файл результатов и сортирует строки по идентификатору вопроса."""
     rows = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -68,7 +73,8 @@ def load(path):
     return rows
 
 
-def status_of(row):
+def status_of(row: dict) -> str:
+    """Определяет статус вопроса: пройден, частично, не пройден или отказ."""
     if not row["answerable"]:
         return "refusal_ok" if row.get("verification") == "skipped" else "refusal_bad"
     keywords = row.get("keywords_ok") is True
@@ -80,16 +86,18 @@ def status_of(row):
     return "fail"
 
 
-def share(part, whole):
+def share(part: int, whole: int) -> int:
+    """Считает долю в процентах, при пустом знаменателе возвращает ноль."""
     return round(100 * part / whole) if whole else 0
 
 
-def summarize(rows):
+def summarize(rows: list[dict]) -> dict:
+    """Считает метрики прогона: пройденные вопросы, отказы, латентность и статусы."""
     answerable = [row for row in rows if row["answerable"]]
     unanswerable = [row for row in rows if not row["answerable"]]
     latency = sorted(row["latency_ms"] for row in rows if "latency_ms" in row)
 
-    def percentile(share_value):
+    def percentile(share_value: float) -> int:
         index = max(0, math.ceil(share_value * len(latency)) - 1)
         return latency[index]
 
@@ -113,7 +121,8 @@ def summarize(rows):
     }
 
 
-def bar_chart(path, title, groups, series, top_value, suffix):
+def bar_chart(path: Path, title: str, groups: list[tuple[str, list[float]]], series: list[tuple[str, str]], top_value: float, suffix: str) -> None:
+    """Рисует столбцы по группам метрик и сохраняет график в SVG."""
     width, height = 720, 380
     left, top, bottom = 80, 70, 60
     plot_w = width - left - 30
@@ -146,7 +155,8 @@ def bar_chart(path, title, groups, series, top_value, suffix):
     save(path, parts)
 
 
-def matrix(path, title, runs):
+def matrix(path: Path, title: str, runs: list[tuple[str, dict]]) -> None:
+    """Рисует матрицу прохождения вопросов по прогонам."""
     columns, cell_w, cell_h = 11, 56, 28
     left, top = 80, 70
     block = 20 + 5 * cell_h + 30
@@ -173,7 +183,8 @@ def matrix(path, title, runs):
     save(path, parts)
 
 
-def main():
+def main() -> None:
+    """Собирает графики сравнения промптов по файлам результатов."""
     OUT.mkdir(parents=True, exist_ok=True)
     data = []
     for key, label, name in RUNS:

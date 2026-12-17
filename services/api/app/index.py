@@ -32,3 +32,13 @@ def build_index(batch_size: int = 32) -> int:
             embeddings=embedder.encode_passages(documents),
         )
     return len(chunks)
+
+
+def ensure_index() -> int:
+    """Собирает индекс при пустой коллекции и возвращает число фрагментов."""
+    client = chromadb.HttpClient(host=settings.chroma_host, port=settings.chroma_port)
+    collection = client.get_or_create_collection(settings.chroma_collection)
+    count = collection.count()
+    if count:  # индекс уже собран при прошлом запуске
+        return count
+    return build_index()
