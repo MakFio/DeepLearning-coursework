@@ -1,0 +1,19 @@
+# Окружение
+.env
+.venv/
+__pycache__/
+*.pyc
+
+# Данные и артефакты
+data/
+*.db
+mlruns/
+mlartifacts/
+artifacts/
+
+# Ноутбуки
+.ipynb_checkpoints/
+
+# Системное
+.DS_Store
+Thumbs.db

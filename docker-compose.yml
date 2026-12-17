@@ -1,0 +1,67 @@
+name: deeplearning-coursework
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${LLM_MODEL:-qwen3:1.7b}"]
+    restart: "on-failure"
+
+  chroma:
+    image: chromadb/chroma:latest
+    volumes:
+      - chroma_data:/data
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts
+    volumes:
+      - mlflow_data:/mlflow
+    ports:
+      - "5000:5000"
+
+  api:
+    build: ./services/api
+    env_file: .env
+    depends_on:
+      - ollama
+      - chroma
+      - mlflow
+    volumes:
+      - app_data:/data
+      - hf_cache:/root/.cache/huggingface
+      - ./corpus:/corpus:ro
+    ports:
+      - "8000:8000"
+
+  ui:
+    build: ./services/ui
+    env_file: .env
+    depends_on:
+      - api
+    ports:
+      - "8080:8000"
+
+volumes:
+  ollama_models:
+  chroma_data:
+  mlflow_data:
+  app_data:
+  hf_cache:
